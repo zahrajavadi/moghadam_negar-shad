@@ -89,7 +89,7 @@ class MainActivity : Activity() {
             (function(){
               document.getElementById('mn-app-launcher')?.remove();
               document.getElementById('mn-report-panel')?.remove();
-              const b=document.createElement('button');
+              const b=document.createElement('button'); b.type='button';
               b.id='mn-app-launcher'; b.textContent='م';
               b.setAttribute('aria-label','باز کردن مقدم نگار');
               b.style.cssText='position:fixed;top:12px;left:12px;z-index:2147483647;width:48px;height:48px;border:2px solid #d8fff0;border-radius:16px;background:linear-gradient(145deg,#00a86b,#00533f);color:#fff;font-size:23px;font-weight:bold;box-shadow:0 3px 12px #555';
@@ -110,7 +110,7 @@ class MainActivity : Activity() {
                 const title=(document.querySelector('header h1,header h2,[role="heading"]')?.innerText||document.title||'صفحه باز').trim().slice(0,80).replace(/[&<>"]/g,'');
                 const now=new Date().toLocaleDateString('fa-IR');
                 p.innerHTML='<div style="font-size:18px;font-weight:bold;color:#00694b">مقدم‌نگار ۰٫۹</div><hr><div>پیام‌رسان: '+(location.hostname.includes('bale')?'بله':location.hostname.includes('shad')?'شاد':'نامشخص')+'</div><p>عنوان صفحه: '+title+'</p><p>نشانه‌های ساعتِ قابل مشاهده: <b>'+unique.length+'</b></p><p>تاریخ امروز: '+now+'</p><p style="font-size:12px;color:#996000;background:#fff7e6;padding:8px;border-radius:8px">این عدد فعلاً شمارش نشانه‌های زمانی صفحه است، نه تعداد قطعی پیام‌ها یا گزارش تأییدشده فعالیت گروه.</p><button id="mn-app-refresh" style="padding:8px 12px;border:0;border-radius:8px;background:#087b55;color:white">بررسی دوباره</button>';
-                p.querySelector('#mn-app-refresh').onclick=scan;
+                p.querySelector('#mn-app-refresh').addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();scan();});
               }
               b.onclick=()=>{p.style.display=p.style.display==='none'?'block':'none';scan();};
               document.body.appendChild(b); document.body.appendChild(p);
