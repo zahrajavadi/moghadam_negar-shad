@@ -164,6 +164,30 @@ class MainActivity : Activity() {
     }
     return [];
   }
+  function toAsciiDigits(s){return String(s||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
+  function collectGroupActivity(){
+    const group=currentGroupName(), found=[], seen=new Set();
+    const selectors=['[data-timestamp]','time[datetime]','time[title]','[class*="message"] time','[class*="message-time"]','[class*="message_date"]','[class*="message-date"]','[class*="bubble"] [title]','[class*="message"] [title]'];
+    selectors.forEach(sel=>document.querySelectorAll(sel).forEach(el=>{
+      if(!visible(el)||seen.has(el))return;seen.add(el);
+      const raw=[el.getAttribute('datetime'),el.getAttribute('data-timestamp'),el.getAttribute('title'),el.getAttribute('aria-label'),el.innerText,el.textContent].filter(Boolean).join(' ').trim();
+      if(!raw||raw.length>180)return;
+      let date=null;const stamp=el.getAttribute('data-timestamp');
+      if(stamp&&/^\d{9,13}$/.test(stamp)){let n=Number(stamp);date=new Date(n<1e12?n*1000:n);}
+      if(!date||isNaN(date.getTime())){const dt=el.getAttribute('datetime');if(dt){const d=new Date(dt);if(!isNaN(d.getTime()))date=d;}}
+      if(!date||isNaN(date.getTime())){
+        const norm=toAsciiDigits(raw);
+        const iso=norm.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})[ T،,]+(\d{1,2}):(\d{2})/);
+        if(iso)date=new Date(+iso[1],+iso[2]-1,+iso[3],+iso[4],+iso[5]);
+        else {const hm=norm.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?:\s|$)/);if(hm){const t=new Date();date=new Date(t.getFullYear(),t.getMonth(),t.getDate(),+hm[1],+hm[2]);}}
+      }
+      if(date&&!isNaN(date.getTime()))found.push({date,raw});
+    }));
+    found.sort((a,b)=>b.date-a.date);const latest=found[0],now=new Date();
+    if(!latest)return {group,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0};
+    const d=latest.date,sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
+    return {group,status:sameDay?'فعال امروز':'غیرفعال امروز',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length};
+  }
   function collectMembers(){
     const rows=findMemberRows();
     const group=currentGroupName();
@@ -212,15 +236,16 @@ class MainActivity : Activity() {
   function scanNow(){
     const result=document.getElementById('mn10-panel')?.querySelector('#mn10-result');
     const data=collectMembers();
-    if(!data.members.length){
-      if(result)result.innerHTML='<b style="color:#a45b00">فهرست اعضا پیدا نشد.</b><p>داخل گروه، روی نام گروه بزن تا پنل اعضا باز شود؛ سپس دوباره استخراج اعضا را بزن.</p>';
-      if(window.MoghadamBridge)MoghadamBridge.showStatus('پنل اعضای گروه پیدا نشد؛ ابتدا فهرست اعضا را در شاد باز کن.');
-      return;
-    }
-    const online=data.members.filter(x=>x.status==='آنلاین').length;
-    const offline=data.members.length-online;
-    if(result)result.innerHTML='<p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>ذخیره شد: '+new Date(data.checkedAt).toLocaleString('fa-IR')+'</p><p style="color:#087b55">اطلاعات در حافظه همین برنامه ثبت شد.</p>';
-    if(window.MoghadamBridge)MoghadamBridge.showStatus('استخراج شد: '+data.members.length+' عضو از گروه '+data.group);
+    const activity=collectGroupActivity();
+    const db=readDB();if(!Array.isArray(db.groups))db.groups=[];
+    let saved=db.groups.find(x=>x.name===data.group);if(!saved){saved={name:data.group,members:[]};db.groups.push(saved)}
+    saved.activity=activity;saved.lastMessageAt=activity.lastMessageAt;saved.activityStatus=activity.status;saved.activityCheckedAt=activity.checkedAt;
+    if(data.members.length){saved.members=data.members;saved.checkedAt=data.checkedAt;saved.onlineCount=data.members.filter(x=>x.status==='آنلاین').length;saved.offlineCount=data.members.length-saved.onlineCount;}
+    writeDB(db);
+    const online=data.members.filter(x=>x.status==='آنلاین').length,offline=data.members.length-online;
+    const last=activity.lastMessageAt?new Date(activity.lastMessageAt).toLocaleString('fa-IR'):(activity.lastMessageRaw||'قابل تشخیص نیست');
+    if(result)result.innerHTML='<p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>وضعیت فعالیت: <b>'+activity.status+'</b></p><p>آخرین پیام: <b>'+escapeHtml(last)+'</b></p><p>نشانه‌های زمانی: '+activity.messageEvidence+'</p><hr><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>زمان بررسی: '+new Date(activity.checkedAt).toLocaleString('fa-IR')+'</p><p style="font-size:11px;color:#8a5a00">اگر زمان پیام در صفحه قابل خواندن نباشد، وضعیت «بررسی‌نشده» می‌ماند.</p>';
+    if(window.MoghadamBridge)MoghadamBridge.showStatus('بررسی گروه '+data.group+': '+activity.status);
   }
   function loadXlsx(){
     return new Promise((resolve,reject)=>{
@@ -244,11 +269,11 @@ class MainActivity : Activity() {
   function exportXlsx(){
     const db=readDB(),groups=Array.isArray(db.groups)?db.groups:[];
     if(!groups.length){alert('هنوز گروهی ثبت نشده است. ابتدا اعضای یک گروه را استخراج کن.');return}
-    const summary=[['نام گروه','تعداد اعضا','آنلاین','آفلاین','زمان بررسی']];
+    const summary=[['نام گروه','وضعیت فعالیت امروز','تاریخ و ساعت آخرین پیام','تعداد اعضا','آنلاین','آفلاین','زمان بررسی فعالیت']];
     const detail=[['نام گروه','ردیف','نام عضو','وضعیت','آخرین وضعیت قابل مشاهده']];
     groups.forEach(g=>{
       const m=g.members||[];
-      summary.push([g.name,m.length,g.onlineCount||0,g.offlineCount||0,g.checkedAt||'']);
+      const a=g.activity||{};summary.push([g.name,a.status||g.activityStatus||'بررسی‌نشده',a.lastMessageAt?new Date(a.lastMessageAt).toLocaleString('fa-IR'):(g.lastMessageAt||'ثبت نشده'),m.length,g.onlineCount||0,g.offlineCount||0,a.checkedAt||g.activityCheckedAt||'']);
       m.forEach((x,i)=>detail.push([g.name,i+1,x.name,x.status,x.lastSeen||'']));
     });
     const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+worksheet('خلاصه گروه‌ها',summary)+worksheet('اعضای گروه‌ها',detail)+'</Workbook>';
