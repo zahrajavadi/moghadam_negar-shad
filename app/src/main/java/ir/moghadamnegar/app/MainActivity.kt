@@ -236,26 +236,25 @@ class MainActivity : Activity() {
     for(let i=0;i<bytes.length;i+=step)binary+=String.fromCharCode.apply(null,bytes.subarray(i,Math.min(i+step,bytes.length)));
     return btoa(binary);
   }
-  async function exportXlsx(){
+  function xmlEscape(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
+  function worksheet(name,rows){
+    const body=rows.map((row,ri)=>'<Row>'+row.map(v=>'<Cell><Data ss:Type="'+(typeof v==='number'?'Number':'String')+'">'+xmlEscape(v)+'</Data></Cell>').join('')+'</Row>').join('');
+    return '<Worksheet ss:Name="'+xmlEscape(name)+'"><Table>'+body+'</Table></Worksheet>';
+  }
+  function exportXlsx(){
     const db=readDB(),groups=Array.isArray(db.groups)?db.groups:[];
     if(!groups.length){alert('هنوز گروهی ثبت نشده است. ابتدا اعضای یک گروه را استخراج کن.');return}
-    try{
-      await loadXlsx();
-      const summary=[['نام گروه','تعداد اعضا','آنلاین','آفلاین','زمان بررسی']];
-      const detail=[['نام گروه','ردیف','نام عضو','وضعیت','آخرین وضعیت قابل مشاهده']];
-      groups.forEach(g=>{
-        const m=g.members||[];
-        summary.push([g.name,m.length,g.onlineCount||0,g.offlineCount||0,g.checkedAt||'']);
-        m.forEach((x,i)=>detail.push([g.name,i+1,x.name,x.status,x.lastSeen||'']));
-      });
-      const wb=XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'خلاصه گروه‌ها');
-      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(detail),'اعضای گروه‌ها');
-      const arr=XLSX.write(wb,{bookType:'xlsx',type:'array'});
-      const b64=toBase64(arr);
-      const ok=window.MoghadamBridge&&MoghadamBridge.saveFile('MoghadamNegar-Report.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',b64);
-      if(!ok)alert('ذخیره فایل انجام نشد.');
-    }catch(e){alert('ساخت Excel ناموفق بود: '+e.message)}
+    const summary=[['نام گروه','تعداد اعضا','آنلاین','آفلاین','زمان بررسی']];
+    const detail=[['نام گروه','ردیف','نام عضو','وضعیت','آخرین وضعیت قابل مشاهده']];
+    groups.forEach(g=>{
+      const m=g.members||[];
+      summary.push([g.name,m.length,g.onlineCount||0,g.offlineCount||0,g.checkedAt||'']);
+      m.forEach((x,i)=>detail.push([g.name,i+1,x.name,x.status,x.lastSeen||'']));
+    });
+    const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+worksheet('خلاصه گروه‌ها',summary)+worksheet('اعضای گروه‌ها',detail)+'</Workbook>';
+    const b64=btoa(unescape(encodeURIComponent(xml)));
+    const ok=window.MoghadamBridge&&MoghadamBridge.saveFile('MoghadamNegar-Report.xls','application/vnd.ms-excel',b64);
+    if(!ok)alert('ذخیره فایل انجام نشد.');
   }
   function exportJson(){
     const text=JSON.stringify(readDB(),null,2);
