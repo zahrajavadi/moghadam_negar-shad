@@ -39,7 +39,7 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val header = TextView(this).apply {
-            text = "مقدم‌نگار ۱٫۰"
+            text = "مقدم‌نگار ۱٫۱"
             textSize = 22f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(0, 105, 75))
@@ -278,7 +278,7 @@ class MainActivity : Activity() {
     b.style.cssText='position:fixed;top:12px;left:12px;z-index:2147483647;width:48px;height:48px;border:2px solid #d8fff0;border-radius:15px;background:#007b55;color:white;font:bold 24px Tahoma;box-shadow:0 3px 12px #555';
     const p=document.createElement('div');p.id='mn10-panel';
     p.style.cssText='display:none;position:fixed;top:68px;left:8px;z-index:2147483647;width:min(330px,90vw);max-height:76vh;overflow:auto;background:#fff;color:#173b30;border:1px solid #9bcdb8;border-radius:14px;padding:13px;direction:rtl;font:13px Tahoma;box-shadow:0 4px 18px #555';
-    p.innerHTML='<b style="font-size:18px;color:#00694b">مقدم‌نگار ۱٫۰</b><hr><div id="mn10-result">برای استخراج اعضا، وارد یک گروه شو و پنل اعضا را باز کن.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px"><button id="mn10-scan" type="button" style="padding:10px;border:0;border-radius:8px;background:#087b55;color:white">استخراج اعضا</button><button id="mn10-xlsx" type="button" style="padding:10px;border:0;border-radius:8px;background:#155b8a;color:white">خروجی Excel</button><button id="mn10-json" type="button" style="padding:10px;border:0;border-radius:8px;background:#52616b;color:white">پشتیبان JSON</button><button id="mn10-refresh" type="button" style="padding:10px;border:0;border-radius:8px;background:#e8f1ed;color:#173b30">به‌روزرسانی</button></div><p style="font-size:11px;color:#8a5a00;background:#fff7e6;padding:8px;border-radius:8px;line-height:1.8">این نسخه اطلاعات اعضای قابل مشاهده در پنل اعضای گروه را استخراج می‌کند. وضعیت آنلاین/آفلاین اعضا، شاخص فعالیت آموزشی گروه نیست.</p>';
+    p.innerHTML='<b style="font-size:18px;color:#00694b">مقدم‌نگار ۱٫۱</b><hr><div id="mn10-result">برای استخراج اعضا، وارد یک گروه شو و پنل اعضا را باز کن.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px"><button id="mn10-scan" type="button" style="padding:10px;border:0;border-radius:8px;background:#087b55;color:white">استخراج اعضا</button><button id="mn10-xlsx" type="button" style="padding:10px;border:0;border-radius:8px;background:#155b8a;color:white">خروجی Excel</button><button id="mn10-json" type="button" style="padding:10px;border:0;border-radius:8px;background:#52616b;color:white">پشتیبان JSON</button><button id="mn10-refresh" type="button" style="padding:10px;border:0;border-radius:8px;background:#e8f1ed;color:#173b30">به‌روزرسانی</button></div><p style="font-size:11px;color:#8a5a00;background:#fff7e6;padding:8px;border-radius:8px;line-height:1.8">این نسخه اطلاعات اعضای قابل مشاهده در پنل اعضای گروه را استخراج می‌کند. وضعیت آنلاین/آفلاین اعضا، شاخص فعالیت آموزشی گروه نیست.</p>';
     document.body.appendChild(b);document.body.appendChild(p);
     b.addEventListener('click',()=>{p.style.display=p.style.display==='none'?'block':'none';renderSaved()});
     p.querySelector('#mn10-scan').addEventListener('click',scanNow);
