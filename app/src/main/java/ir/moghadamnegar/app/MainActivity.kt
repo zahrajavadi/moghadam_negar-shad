@@ -2,17 +2,25 @@ package ir.moghadamnegar.app
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ContentValues
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var webView: WebView
@@ -31,44 +39,50 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val header = TextView(this).apply {
-            text = "مقدم‌نگار ۰٫۹"
+            text = "مقدم‌نگار ۱٫۰"
             textSize = 22f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(0, 105, 75))
             gravity = Gravity.CENTER
-            setPadding(12, 16, 12, 16)
+            setPadding(12, 14, 12, 14)
         }
         root.addView(header, LinearLayout.LayoutParams(-1, -2))
+
         val choices = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(8, 8, 8, 4)
+            setPadding(8, 6, 8, 2)
         }
-        choices.addView(makeButton("بله") { openMessenger("https://web.bale.ai/") }, LinearLayout.LayoutParams(0, 48, 1f))
-        choices.addView(makeButton("شاد") { openMessenger("https://web.shad.ir/") }, LinearLayout.LayoutParams(0, 48, 1f))
+        choices.addView(makeButton("شاد") { openMessenger("https://web.shad.ir/") },
+            LinearLayout.LayoutParams(0, 48, 1f))
         root.addView(choices)
+
         status = TextView(this).apply {
-            text = "برای شروع، پیام‌رسان را انتخاب کن."
+            text = "شاد را باز کن و با حساب خودت وارد شو."
             textSize = 13f
             setTextColor(Color.DKGRAY)
-            setPadding(12, 8, 12, 8)
+            setPadding(12, 7, 12, 7)
         }
         root.addView(status)
+
         webView = WebView(this)
         webView.settings.javaScriptEnabled = true
         webView.settings.domStorageEnabled = true
         webView.settings.databaseEnabled = true
         webView.settings.loadsImagesAutomatically = true
+        webView.settings.javaScriptCanOpenWindowsAutomatically = false
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+        webView.addJavascriptInterface(ReportBridge(), "MoghadamBridge")
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
-                status.text = "صفحه باز شد؛ برای بررسی مقدماتی، مربع «م» را بزن."
-                injectReportPanel()
+                status.text = "شاد باز شد؛ وارد گروه شو و فهرست اعضا را باز کن."
+                injectMoghadamNegar()
             }
         }
         root.addView(webView, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        openMessenger("https://web.shad.ir/")
     }
 
     private fun makeButton(label: String, action: () -> Unit): Button =
@@ -79,42 +93,181 @@ class MainActivity : Activity() {
         }
 
     private fun openMessenger(url: String) {
-        status.text = "در حال باز کردن پیام‌رسان..."
+        status.text = "در حال باز کردن شاد..."
         webView.visibility = View.VISIBLE
         webView.loadUrl(url)
     }
 
-    private fun injectReportPanel() {
-        val script = """
-            (function(){
-              document.getElementById('mn-app-launcher')?.remove();
-              document.getElementById('mn-report-panel')?.remove();
-              const b=document.createElement('button'); b.type='button';
-              b.id='mn-app-launcher'; b.textContent='م';
-              b.setAttribute('aria-label','باز کردن مقدم نگار');
-              b.style.cssText='position:fixed;top:12px;left:12px;z-index:2147483647;width:48px;height:48px;border:2px solid #d8fff0;border-radius:16px;background:linear-gradient(145deg,#00a86b,#00533f);color:#fff;font-size:23px;font-weight:bold;box-shadow:0 3px 12px #555';
-              const p=document.createElement('div');
-              p.id='mn-report-panel';
-              p.style.cssText='display:none;position:fixed;top:68px;left:10px;z-index:2147483647;width:260px;max-height:68vh;overflow:auto;background:#fff;color:#173b30;border:1px solid #9bcdb8;border-radius:14px;padding:13px;direction:rtl;font:14px Tahoma;box-shadow:0 4px 18px #555';
-              function scan(){
-                const nodes=[...document.querySelectorAll('time,[title],[aria-label]')];
-                const values=[];
-                const re=/(?:^|\s)(?:[01]?\d|2[0-3]):[0-5]\d(?:\s|$)/;
-                for(const e of nodes){
-                  if(!e.getClientRects().length) continue;
-                  const v=((e.getAttribute('datetime')||'')+' '+(e.getAttribute('title')||'')+' '+(e.getAttribute('aria-label')||'')+' '+(e.innerText||'')).trim();
-                  const m=v.match(re);
-                  if(m) values.push(m[0].trim());
+    private inner class ReportBridge {
+        @JavascriptInterface
+        fun saveFile(fileName: String, mimeType: String, encoded: String): Boolean {
+            return try {
+                if (encoded.length > 20_000_000) return false
+                val safeName = fileName.substringAfterLast('/').substringAfterLast('\\')
+                    .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    .ifBlank { "MoghadamNegar-export.bin" }
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                        put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MoghadamNegar")
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: return false
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                        ?: return false
+                    val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                    contentResolver.update(uri, done, null, null)
+                } else {
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: filesDir
+                    val target = File(dir, safeName)
+                    target.writeBytes(bytes)
                 }
-                const unique=[...new Set(values)];
-                const title=(document.querySelector('header h1,header h2,[role="heading"]')?.innerText||document.title||'صفحه باز').trim().slice(0,80).replace(/[&<>"]/g,'');
-                const now=new Date().toLocaleDateString('fa-IR');
-                p.innerHTML='<div style="font-size:18px;font-weight:bold;color:#00694b">مقدم‌نگار ۰٫۹</div><hr><div>پیام‌رسان: '+(location.hostname.includes('bale')?'بله':location.hostname.includes('shad')?'شاد':'نامشخص')+'</div><p>عنوان صفحه: '+title+'</p><p>نشانه‌های ساعتِ قابل مشاهده: <b>'+unique.length+'</b></p><p>تاریخ امروز: '+now+'</p><p style="font-size:12px;color:#996000;background:#fff7e6;padding:8px;border-radius:8px">این عدد فعلاً شمارش نشانه‌های زمانی صفحه است، نه تعداد قطعی پیام‌ها یا گزارش تأییدشده فعالیت گروه.</p><button id="mn-app-refresh" style="padding:8px 12px;border:0;border-radius:8px;background:#087b55;color:white">بررسی دوباره</button>';
-                p.querySelector('#mn-app-refresh').addEventListener('click',function(ev){ev.preventDefault();ev.stopPropagation();scan();});
-              }
-              b.onclick=()=>{p.style.display=p.style.display==='none'?'block':'none';scan();};
-              document.body.appendChild(b); document.body.appendChild(p);
-            })();
+                runOnUiThread { Toast.makeText(this@MainActivity, "فایل در پوشه دانلودها ذخیره شد.", Toast.LENGTH_LONG).show() }
+                true
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this@MainActivity, "ذخیره فایل ناموفق بود: " + e.message, Toast.LENGTH_LONG).show() }
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun showStatus(message: String) {
+            runOnUiThread { status.text = message.take(180) }
+        }
+    }
+
+    private fun injectMoghadamNegar() {
+        val script = """
+(function(){
+  if(window.__moghadamNegar10Installed) {
+    if(window.__moghadamNegarEnsure) window.__moghadamNegarEnsure();
+    return;
+  }
+  window.__moghadamNegar10Installed=true;
+  const DB_KEY='MoghadamNegar_DB_v1';
+  function readDB(){try{return JSON.parse(localStorage.getItem(DB_KEY)||'{"groups":[]}')}catch(e){return {groups:[]}}}
+  function writeDB(db){try{localStorage.setItem(DB_KEY,JSON.stringify(db));return true}catch(e){return false}}
+  function visible(el){return !!(el&&el.getClientRects().length)}
+  function currentGroupName(){
+    const selectors=['header .peer-title','header [class*="peer-title"]','[class*="chat-info"] .peer-title','[class*="chat-info"] [class*="title"]','header [role="heading"]'];
+    for(const s of selectors){const e=document.querySelector(s);if(e&&e.innerText.trim())return e.innerText.trim().slice(0,120)}
+    return document.title||'گروه بدون نام';
+  }
+  function findMemberRows(){
+    const roots=[...document.querySelectorAll('rb-chat-members,#rb-chat-members,[class*="chat-members"]')];
+    for(const root of roots){
+      const rows=[...root.querySelectorAll('ul.chatlist li.chatlist-chat')].filter(visible);
+      if(rows.length)return rows;
+    }
+    return [];
+  }
+  function collectMembers(){
+    const rows=findMemberRows();
+    const group=currentGroupName();
+    const members=rows.map((row,index)=>{
+      const nameEl=row.querySelector('.peer-title,[class*="peer-title"]');
+      const lastEl=row.querySelector('.user-last-message,[class*="user-last-message"]');
+      const name=(nameEl?.innerText||nameEl?.textContent||'').trim();
+      const last=(lastEl?.innerText||lastEl?.textContent||'').trim();
+      const online=!!row.querySelector('.status_online,[class*="status_online"]');
+      return {index:index+1,name:name||('عضو '+(index+1)),status:online?'آنلاین':'آفلاین',lastSeen:last};
+    });
+    const checkedAt=new Date().toISOString();
+    if(rows.length){
+      const db=readDB(); if(!Array.isArray(db.groups))db.groups=[];
+      let item=db.groups.find(x=>x.name===group);
+      if(!item){item={name:group,members:[]};db.groups.push(item)}
+      item.members=members;item.checkedAt=checkedAt;
+      item.onlineCount=members.filter(x=>x.status==='آنلاین').length;
+      item.offlineCount=members.filter(x=>x.status==='آفلاین').length;
+      writeDB(db);
+    }
+    return {group,members,checkedAt};
+  }
+  function ensurePanel(){
+    if(!document.body)return;
+    if(document.getElementById('mn10-launcher'))return;
+    const b=document.createElement('button');b.id='mn10-launcher';b.type='button';b.textContent='م';
+    b.style.cssText='position:fixed;top:12px;left:12px;z-index:2147483647;width:48px;height:48px;border:2px solid #d8fff0;border-radius:15px;background:#007b55;color:white;font:bold 24px Tahoma;box-shadow:0 3px 12px #555';
+    const p=document.createElement('div');p.id='mn10-panel';
+    p.style.cssText='display:none;position:fixed;top:68px;left:8px;z-index:2147483647;width:min(330px,90vw);max-height:76vh;overflow:auto;background:#fff;color:#173b30;border:1px solid #9bcdb8;border-radius:14px;padding:13px;direction:rtl;font:13px Tahoma;box-shadow:0 4px 18px #555';
+    p.innerHTML='<b style="font-size:18px;color:#00694b">مقدم‌نگار ۱٫۰</b><hr><div id="mn10-result">برای استخراج اعضا، وارد یک گروه شو و پنل اعضا را باز کن.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px"><button id="mn10-scan" type="button" style="padding:10px;border:0;border-radius:8px;background:#087b55;color:white">استخراج اعضا</button><button id="mn10-xlsx" type="button" style="padding:10px;border:0;border-radius:8px;background:#155b8a;color:white">خروجی Excel</button><button id="mn10-json" type="button" style="padding:10px;border:0;border-radius:8px;background:#52616b;color:white">پشتیبان JSON</button><button id="mn10-refresh" type="button" style="padding:10px;border:0;border-radius:8px;background:#e8f1ed;color:#173b30">به‌روزرسانی</button></div><p style="font-size:11px;color:#8a5a00;background:#fff7e6;padding:8px;border-radius:8px;line-height:1.8">این نسخه اطلاعات اعضای قابل مشاهده در پنل اعضای گروه را استخراج می‌کند. وضعیت آنلاین/آفلاین اعضا، شاخص فعالیت آموزشی گروه نیست.</p>';
+    document.body.appendChild(b);document.body.appendChild(p);
+    b.addEventListener('click',()=>{p.style.display=p.style.display==='none'?'block':'none';renderSaved()});
+    p.querySelector('#mn10-scan').addEventListener('click',scanNow);
+    p.querySelector('#mn10-refresh').addEventListener('click',renderSaved);
+    p.querySelector('#mn10-xlsx').addEventListener('click',exportXlsx);
+    p.querySelector('#mn10-json').addEventListener('click',exportJson);
+  }
+  function renderSaved(){
+    const p=document.getElementById('mn10-panel');if(!p)return;
+    const db=readDB(),groups=Array.isArray(db.groups)?db.groups:[];
+    const total=groups.reduce((n,g)=>n+(g.members||[]).length,0);
+    p.querySelector('#mn10-result').innerHTML='<p>گروه‌های ثبت‌شده: <b>'+groups.length+'</b></p><p>اعضای ذخیره‌شده: <b>'+total+'</b></p><p>گروه جاری: '+escapeHtml(currentGroupName())+'</p><p style="font-size:11px;color:#667">برای ثبت، پنل اعضای همان گروه را باز کن و «استخراج اعضا» را بزن.</p>';
+  }
+  function escapeHtml(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+  function scanNow(){
+    const result=document.getElementById('mn10-panel')?.querySelector('#mn10-result');
+    const data=collectMembers();
+    if(!data.members.length){
+      if(result)result.innerHTML='<b style="color:#a45b00">فهرست اعضا پیدا نشد.</b><p>داخل گروه، روی نام گروه بزن تا پنل اعضا باز شود؛ سپس دوباره استخراج اعضا را بزن.</p>';
+      if(window.MoghadamBridge)MoghadamBridge.showStatus('پنل اعضای گروه پیدا نشد؛ ابتدا فهرست اعضا را در شاد باز کن.');
+      return;
+    }
+    const online=data.members.filter(x=>x.status==='آنلاین').length;
+    const offline=data.members.length-online;
+    if(result)result.innerHTML='<p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>ذخیره شد: '+new Date(data.checkedAt).toLocaleString('fa-IR')+'</p><p style="color:#087b55">اطلاعات در حافظه همین برنامه ثبت شد.</p>';
+    if(window.MoghadamBridge)MoghadamBridge.showStatus('استخراج شد: '+data.members.length+' عضو از گروه '+data.group);
+  }
+  function loadXlsx(){
+    return new Promise((resolve,reject)=>{
+      if(window.XLSX){resolve();return}
+      const old=document.querySelector('script[data-mn-xlsx]');
+      if(old){old.addEventListener('load',resolve,{once:true});old.addEventListener('error',reject,{once:true});return}
+      const s=document.createElement('script');s.dataset.mnXlsx='1';s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+      s.onload=resolve;s.onerror=()=>reject(new Error('کتابخانه Excel بارگذاری نشد؛ اینترنت را بررسی کن.'));document.head.appendChild(s);
+    });
+  }
+  function toBase64(buffer){
+    const bytes=new Uint8Array(buffer);let binary='';const step=0x8000;
+    for(let i=0;i<bytes.length;i+=step)binary+=String.fromCharCode.apply(null,bytes.subarray(i,Math.min(i+step,bytes.length)));
+    return btoa(binary);
+  }
+  async function exportXlsx(){
+    const db=readDB(),groups=Array.isArray(db.groups)?db.groups:[];
+    if(!groups.length){alert('هنوز گروهی ثبت نشده است. ابتدا اعضای یک گروه را استخراج کن.');return}
+    try{
+      await loadXlsx();
+      const summary=[['نام گروه','تعداد اعضا','آنلاین','آفلاین','زمان بررسی']];
+      const detail=[['نام گروه','ردیف','نام عضو','وضعیت','آخرین وضعیت قابل مشاهده']];
+      groups.forEach(g=>{
+        const m=g.members||[];
+        summary.push([g.name,m.length,g.onlineCount||0,g.offlineCount||0,g.checkedAt||'']);
+        m.forEach((x,i)=>detail.push([g.name,i+1,x.name,x.status,x.lastSeen||'']));
+      });
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'خلاصه گروه‌ها');
+      XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(detail),'اعضای گروه‌ها');
+      const arr=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+      const b64=toBase64(arr);
+      const ok=window.MoghadamBridge&&MoghadamBridge.saveFile('MoghadamNegar-Report.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',b64);
+      if(!ok)alert('ذخیره فایل انجام نشد.');
+    }catch(e){alert('ساخت Excel ناموفق بود: '+e.message)}
+  }
+  function exportJson(){
+    const text=JSON.stringify(readDB(),null,2);
+    const b64=btoa(unescape(encodeURIComponent(text)));
+    const ok=window.MoghadamBridge&&MoghadamBridge.saveFile('MoghadamNegar-Backup.json','application/json',b64);
+    if(!ok)alert('ذخیره پشتیبان انجام نشد.');
+  }
+  window.__moghadamNegarEnsure=ensurePanel;
+  ensurePanel();
+  const observer=new MutationObserver(()=>{if(!document.getElementById('mn10-launcher'))ensurePanel()});
+  observer.observe(document.documentElement,{childList:true,subtree:true});
+})();
         """.trimIndent()
         webView.evaluateJavascript(script, null)
     }
