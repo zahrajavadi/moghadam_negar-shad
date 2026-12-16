@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         webView.loadUrl(url)
     }
 
-    private inner class ReportBridge {
+    inner class ReportBridge {
         @JavascriptInterface
         fun saveFile(fileName: String, mimeType: String, encoded: String): Boolean {
             return try {
