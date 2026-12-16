@@ -204,48 +204,76 @@ class MainActivity : Activity() {
     while(gm<=12&&gd>ml[gm]){gd-=ml[gm];gm++;}
     return {gy,gm,gd};
   }
+  function jalaliToday(now){
+    try{
+      const parts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);
+      const get=t=>Number(parts.find(p=>p.type===t)?.value||0);
+      return {y:get('year'),m:get('month'),d:get('day')};
+    }catch(e){return null;}
+  }
+  function parseShadDateLabel(label,now){
+    const raw=toAsciiDigits(String(label||'').replace(/\u200c/g,' ').trim());
+    if(!raw)return null;
+    const today=jalaliToday(now);
+    if(/امروز|today/i.test(raw))return new Date(now.getFullYear(),now.getMonth(),now.getDate());
+    if(/دیروز|yesterday/i.test(raw))return new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
+    const numeric=raw.match(/(13\d{2}|14\d{2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{1,2})/);
+    if(numeric){const g=jalaliToGregorian(+numeric[1],+numeric[2],+numeric[3]);return new Date(g.gy,g.gm-1,g.gd);}
+    const months={'فروردین':1,'اردیبهشت':2,'خرداد':3,'تیر':4,'مرداد':5,'شهریور':6,'مهر':7,'آبان':8,'آذر':9,'دی':10,'بهمن':11,'اسفند':12};
+    let month=0,day=0;
+    for(const [name,num] of Object.entries(months)){
+      if(raw.includes(name)){
+        month=num;
+        const before=raw.slice(0,raw.indexOf(name)),after=raw.slice(raw.indexOf(name)+name.length);
+        const a=before.match(/(\d{1,2})\s*$/),b=after.match(/^\s*(\d{1,2})/);
+        day=a?+a[1]:(b?+b[1]:0);break;
+      }
+    }
+    const explicitYear=raw.match(/(13\d{2}|14\d{2})/);
+    if(month&&day&&day<=31){
+      const jy=explicitYear?+explicitYear[1]:(today?today.y:1405);
+      const g=jalaliToGregorian(jy,month,day);
+      return new Date(g.gy,g.gm-1,g.gd);
+    }
+    return null;
+  }
+  function parseShadTime(value){
+    const s=toAsciiDigits(String(value||''));
+    const m=s.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?:[:٫.]([0-5]\d))?/);
+    return m?{h:+m[1],m:+m[2],s:m[3]?+m[3]:0}:null;
+  }
   function findActiveMessageRoot(){
-    const selectors=['rb-chat-messages','#chat-content','#chat-messages','[class*="chat-history"]','[class*="messages-list"]','[class*="message-list"]','[class*="chat-messages"]','[class*="chat-content"]','[class*="bubbles"]','[class*="conversation"]'];
-    const candidates=[];
-    selectors.forEach(sel=>document.querySelectorAll(sel).forEach(el=>{
-      if(!visible(el))return;
-      const msgCount=el.querySelectorAll('[class*="message"],[class*="bubble"],[data-message-id]').length;
-      const timeCount=el.querySelectorAll('[data-timestamp],time[datetime],time[title],[class*="message-time"],[class*="message_date"],[class*="message-date"]').length;
-      if(msgCount>0&&timeCount>0)candidates.push({el,score:msgCount*3+timeCount,area:el.getBoundingClientRect().width*el.getBoundingClientRect().height});
-    }));
-    candidates.sort((a,b)=>b.score-a.score||a.area-b.area);
-    return candidates.length?candidates[0].el:null;
+    const roots=[...document.querySelectorAll('.bubbles-inner,.bubbles')].filter(visible);
+    roots.sort((a,b)=>b.querySelectorAll('.bubble:not(.service) .time').length-a.querySelectorAll('.bubble:not(.service) .time').length);
+    return roots[0]||null;
   }
   function collectGroupActivity(){
     const identity=currentGroupIdentity(),group=identity.name,now=new Date(),root=findActiveMessageRoot();
-    if(!root)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0};
-    const found=[],seen=new Set();
-    const selectors=['[data-timestamp]','time[datetime]','time[title]','[class*="message-time"]','[class*="message_date"]','[class*="message-date"]'];
-    selectors.forEach(sel=>root.querySelectorAll(sel).forEach(el=>{
-      if(!visible(el)||seen.has(el))return;seen.add(el);
-      const raw=[el.getAttribute('datetime'),el.getAttribute('data-timestamp'),el.getAttribute('title'),el.getAttribute('aria-label'),el.innerText,el.textContent].filter(Boolean).join(' ').trim();
-      if(!raw||raw.length>180)return;
-      let date=null;const stamp=el.getAttribute('data-timestamp');
-      if(stamp&&/^\d{9,13}$/.test(stamp)){let n=Number(stamp);date=new Date(n<1e12?n*1000:n);}
-      if(!date||isNaN(date.getTime())){const dt=el.getAttribute('datetime');if(dt){const d=new Date(dt);if(!isNaN(d.getTime()))date=d;}}
-      if(!date||isNaN(date.getTime())){
-        const norm=toAsciiDigits(raw);
-        const j=norm.match(/(13\d{2}|14\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
-        const time=norm.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?:[:،.]([0-5]\d))?/);
-        if(j){
-          const g=jalaliToGregorian(+j[1],+j[2],+j[3]);
-          date=new Date(g.gy,g.gm-1,g.gd,time?+time[1]:0,time?+time[2]:0,time&&time[3]?+time[3]:0);
-        } else {
-          const iso=norm.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})[ T،,]+(\d{1,2}):(\d{2})/);
-          if(iso)date=new Date(+iso[1],+iso[2]-1,+iso[3],+iso[4],+iso[5]);
-        }
-      }
-      if(date&&!isNaN(date.getTime()))found.push({date,raw});
-    }));
-    found.sort((a,b)=>b.date-a.date);const latest=found[0];
-    if(!latest)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0};
+    if(!root)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0,reason:'بخش پیام‌های شاد پیدا نشد'};
+    const dateGroups=[...root.querySelectorAll('.bubbles-date-group')];
+    const found=[];let parsedDateGroups=0,visibleBubbles=0;
+    dateGroups.forEach(dg=>{
+      const dateNode=dg.querySelector('.bubble.service.is-date .bubble-content,.bubble.service.is-date');
+      const dateLabel=(dateNode?.innerText||dateNode?.textContent||'').trim();
+      const baseDate=parseShadDateLabel(dateLabel,now);
+      if(baseDate)parsedDateGroups++;
+      const bubbles=[...dg.querySelectorAll('.bubble:not(.service)')];
+      bubbles.forEach(bubble=>{
+        if(!visible(bubble))return;
+        visibleBubbles++;
+        const timeNode=bubble.querySelector('.time');
+        const timeRaw=(timeNode?.innerText||timeNode?.textContent||'').trim();
+        const t=parseShadTime(timeRaw);
+        if(!baseDate||!t)return;
+        const date=new Date(baseDate.getFullYear(),baseDate.getMonth(),baseDate.getDate(),t.h,t.m,t.s);
+        if(!isNaN(date.getTime()))found.push({date,raw:(dateLabel+' '+timeRaw).trim()});
+      });
+    });
+    found.sort((a,b)=>b.date-a.date);
+    const latest=found[0];
+    if(!latest)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:found.length,visibleBubbles,parsedDateGroups,reason:'تاریخ گروه پیام یا ساعت پیام قابل‌خواندن نبود'};
     const d=latest.date,sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
-    return {group,key:identity.key,status:sameDay?'فعال امروز':'غیرفعال امروز',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length};
+    return {group,key:identity.key,status:sameDay?'فعال امروز':'بدون پیام امروز در پیام‌های بارگذاری‌شده',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length,visibleBubbles,parsedDateGroups,reason:'زمان‌ها از .bubbles-date-group و .bubble .time خوانده شدند'};
   }
   function exportDiagnostics(){
     const visibleEls=[...document.querySelectorAll('body *')].filter(visible);
