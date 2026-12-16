@@ -247,6 +247,45 @@ class MainActivity : Activity() {
     const d=latest.date,sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
     return {group,key:identity.key,status:sameDay?'فعال امروز':'غیرفعال امروز',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length};
   }
+  function exportDiagnostics(){
+    const visibleEls=[...document.querySelectorAll('body *')].filter(visible);
+    const relevant=visibleEls.filter(el=>{
+      const cl=String(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className||'').toLowerCase();
+      return /message|bubble|chat|history|time|date|conversation|peer/.test(cl);
+    });
+    const classCounts={};
+    relevant.forEach(el=>{
+      const cl=String(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className||'').trim();
+      if(cl)classCounts[cl]=(classCounts[cl]||0)+1;
+    });
+    const dateNodes=visibleEls.filter(el=>el.matches('time,[datetime],[data-timestamp],[title],[aria-label]') &&
+      (el.matches('time,[datetime],[data-timestamp]') || /[0-2]?\d[:٫:][0-5]\d|13\d{2}|14\d{2}/.test([el.getAttribute('title'),el.getAttribute('aria-label'),el.innerText].filter(Boolean).join(' '))));
+    const dateSamples=dateNodes.slice(0,80).map(el=>({
+      tag:el.tagName,cls:String(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className||'').slice(0,180),
+      datetime:el.getAttribute('datetime'),timestamp:el.getAttribute('data-timestamp'),
+      title:el.getAttribute('title'),aria:el.getAttribute('aria-label'),
+      text:String(el.innerText||el.textContent||'').trim().slice(0,80)
+    }));
+    const containers=visibleEls.filter(el=>{
+      const cl=String(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className||'').toLowerCase();
+      return /message|bubble|history|conversation/.test(cl);
+    }).slice(0,60).map(el=>({
+      tag:el.tagName,cls:String(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className||'').slice(0,220),
+      children:el.children.length,textLength:String(el.innerText||'').length,
+      messageLike:el.querySelectorAll('[class*="message"],[class*="bubble"],[data-message-id]').length,
+      timeLike:el.querySelectorAll('time,[datetime],[data-timestamp],[class*="time"],[class*="date"]').length
+    }));
+    const identity=currentGroupIdentity();
+    const report={version:'1.1-diagnostic',url:location.origin+location.pathname,pageTitle:document.title,
+      group:identity.name,groupKey:identity.key,visibleElementCount:visibleEls.length,
+      relevantClassCounts:classCounts,dateSamples,containers,scanResult:collectGroupActivity()};
+    const payload=JSON.stringify(report,null,2);
+    const b64=btoa(unescape(encodeURIComponent(payload)));
+    const ok=window.MoghadamBridge&&MoghadamBridge.saveFile('MoghadamNegar-Diagnostics.json','application/json',b64);
+    const result=document.getElementById('mn10-panel')?.querySelector('#mn10-result');
+    if(result)result.innerHTML='<p><b>گزارش فنی ساخته شد.</b></p><p>عناصر قابل مشاهده: '+visibleEls.length+'</p><p>نمونه‌های تاریخ/ساعت: '+dateSamples.length+'</p><p>ساختارهای پیام: '+containers.length+'</p><p>گروه: '+escapeHtml(identity.name)+'</p><p>فایل در پوشه دانلودها ذخیره شد؛ محتوای پیام‌ها عمداً در گزارش قرار نگرفته است.</p>';
+    if(!ok)alert('ذخیره گزارش فنی ناموفق بود.');
+  }
   function collectMembers(){
     const rows=findMemberRows();
     const identity=currentGroupIdentity(), group=identity.name;
@@ -278,13 +317,14 @@ class MainActivity : Activity() {
     b.style.cssText='position:fixed;top:12px;left:12px;z-index:2147483647;width:48px;height:48px;border:2px solid #d8fff0;border-radius:15px;background:#007b55;color:white;font:bold 24px Tahoma;box-shadow:0 3px 12px #555';
     const p=document.createElement('div');p.id='mn10-panel';
     p.style.cssText='display:none;position:fixed;top:68px;left:8px;z-index:2147483647;width:min(330px,90vw);max-height:76vh;overflow:auto;background:#fff;color:#173b30;border:1px solid #9bcdb8;border-radius:14px;padding:13px;direction:rtl;font:13px Tahoma;box-shadow:0 4px 18px #555';
-    p.innerHTML='<b style="font-size:18px;color:#00694b">مقدم‌نگار ۱٫۱</b><hr><div id="mn10-result">برای استخراج اعضا، وارد یک گروه شو و پنل اعضا را باز کن.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px"><button id="mn10-scan" type="button" style="padding:10px;border:0;border-radius:8px;background:#087b55;color:white">استخراج اعضا</button><button id="mn10-xlsx" type="button" style="padding:10px;border:0;border-radius:8px;background:#155b8a;color:white">خروجی Excel</button><button id="mn10-json" type="button" style="padding:10px;border:0;border-radius:8px;background:#52616b;color:white">پشتیبان JSON</button><button id="mn10-refresh" type="button" style="padding:10px;border:0;border-radius:8px;background:#e8f1ed;color:#173b30">به‌روزرسانی</button></div><p style="font-size:11px;color:#8a5a00;background:#fff7e6;padding:8px;border-radius:8px;line-height:1.8">این نسخه اطلاعات اعضای قابل مشاهده در پنل اعضای گروه را استخراج می‌کند. وضعیت آنلاین/آفلاین اعضا، شاخص فعالیت آموزشی گروه نیست.</p>';
+    p.innerHTML='<b style="font-size:18px;color:#00694b">مقدم‌نگار ۱٫۱</b><hr><div id="mn10-result">برای استخراج اعضا، وارد یک گروه شو و پنل اعضا را باز کن.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px"><button id="mn10-scan" type="button" style="padding:10px;border:0;border-radius:8px;background:#087b55;color:white">استخراج اعضا</button><button id="mn10-xlsx" type="button" style="padding:10px;border:0;border-radius:8px;background:#155b8a;color:white">خروجی Excel</button><button id="mn10-json" type="button" style="padding:10px;border:0;border-radius:8px;background:#52616b;color:white">پشتیبان JSON</button><button id="mn10-refresh" type="button" style="padding:10px;border:0;border-radius:8px;background:#e8f1ed;color:#173b30">به‌روزرسانی</button><button id="mn10-debug" type="button" style="grid-column:1/3;padding:10px;border:0;border-radius:8px;background:#7b4ca0;color:white">گزارش فنی پیام‌های شاد</button></div><p style="font-size:11px;color:#8a5a00;background:#fff7e6;padding:8px;border-radius:8px;line-height:1.8">این نسخه اطلاعات اعضای قابل مشاهده در پنل اعضای گروه را استخراج می‌کند. وضعیت آنلاین/آفلاین اعضا، شاخص فعالیت آموزشی گروه نیست.</p>';
     document.body.appendChild(b);document.body.appendChild(p);
     b.addEventListener('click',()=>{p.style.display=p.style.display==='none'?'block':'none';renderSaved()});
     p.querySelector('#mn10-scan').addEventListener('click',scanNow);
     p.querySelector('#mn10-refresh').addEventListener('click',renderSaved);
     p.querySelector('#mn10-xlsx').addEventListener('click',exportXlsx);
     p.querySelector('#mn10-json').addEventListener('click',exportJson);
+    p.querySelector('#mn10-debug').addEventListener('click',exportDiagnostics);
   }
   function renderSaved(){
     const p=document.getElementById('mn10-panel');if(!p)return;
