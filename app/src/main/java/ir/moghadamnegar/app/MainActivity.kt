@@ -192,25 +192,39 @@ class MainActivity : Activity() {
     return [];
   }
   function toAsciiDigits(s){return String(s||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
-  function collectGroupActivity(){
-    const identity=currentGroupIdentity(), group=identity.name, found=[], seen=new Set();
-    const selectors=['[data-timestamp]','time[datetime]','time[title]','[class*="message"] time','[class*="message-time"]','[class*="message_date"]','[class*="message-date"]','[class*="bubble"] [title]','[class*="message"] [title]'];
+  function findActiveMessageRoot(){
+    const selectors=['rb-chat-messages','#chat-content','#chat-messages','[class*="chat-history"]','[class*="messages-list"]','[class*="message-list"]','[class*="chat-messages"]','[class*="chat-content"]','[class*="bubbles"]','[class*="conversation"]'];
+    const candidates=[];
     selectors.forEach(sel=>document.querySelectorAll(sel).forEach(el=>{
+      if(!visible(el))return;
+      const msgCount=el.querySelectorAll('[class*="message"],[class*="bubble"],[data-message-id]').length;
+      const timeCount=el.querySelectorAll('[data-timestamp],time[datetime],time[title],[class*="message-time"],[class*="message_date"],[class*="message-date"]').length;
+      if(msgCount>0&&timeCount>0)candidates.push({el,score:msgCount*3+timeCount,area:el.getBoundingClientRect().width*el.getBoundingClientRect().height});
+    }));
+    candidates.sort((a,b)=>b.score-a.score||a.area-b.area);
+    return candidates.length?candidates[0].el:null;
+  }
+  function collectGroupActivity(){
+    const identity=currentGroupIdentity(),group=identity.name,now=new Date(),root=findActiveMessageRoot();
+    if(!root)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0};
+    const found=[],seen=new Set();
+    const selectors=['[data-timestamp]','time[datetime]','time[title]','[class*="message-time"]','[class*="message_date"]','[class*="message-date"]'];
+    selectors.forEach(sel=>root.querySelectorAll(sel).forEach(el=>{
       if(!visible(el)||seen.has(el))return;seen.add(el);
       const raw=[el.getAttribute('datetime'),el.getAttribute('data-timestamp'),el.getAttribute('title'),el.getAttribute('aria-label'),el.innerText,el.textContent].filter(Boolean).join(' ').trim();
       if(!raw||raw.length>180)return;
       let date=null;const stamp=el.getAttribute('data-timestamp');
-      if(stamp&&/^\d{9,13}$/.test(stamp)){let n=Number(stamp);date=new Date(n<1e12?n*1000:n);}
+      if(stamp&&/^\\d{9,13}$/.test(stamp)){let n=Number(stamp);date=new Date(n<1e12?n*1000:n);}
       if(!date||isNaN(date.getTime())){const dt=el.getAttribute('datetime');if(dt){const d=new Date(dt);if(!isNaN(d.getTime()))date=d;}}
       if(!date||isNaN(date.getTime())){
         const norm=toAsciiDigits(raw);
-        const iso=norm.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})[ T،,]+(\d{1,2}):(\d{2})/);
+        const iso=norm.match(/(20\\d{2})[-/.](\\d{1,2})[-/.](\\d{1,2})[ T،,]+(\\d{1,2}):(\\d{2})/);
         if(iso)date=new Date(+iso[1],+iso[2]-1,+iso[3],+iso[4],+iso[5]);
-        else {const hm=norm.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?:\s|$)/);if(hm){const t=new Date();date=new Date(t.getFullYear(),t.getMonth(),t.getDate(),+hm[1],+hm[2]);}}
+        else {const hm=norm.match(/(?:^|\\s)([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s|$)/);if(hm){date=new Date(now.getFullYear(),now.getMonth(),now.getDate(),+hm[1],+hm[2]);}}
       }
       if(date&&!isNaN(date.getTime()))found.push({date,raw});
     }));
-    found.sort((a,b)=>b.date-a.date);const latest=found[0],now=new Date();
+    found.sort((a,b)=>b.date-a.date);const latest=found[0];
     if(!latest)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0};
     const d=latest.date,sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
     return {group,key:identity.key,status:sameDay?'فعال امروز':'غیرفعال امروز',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length};
