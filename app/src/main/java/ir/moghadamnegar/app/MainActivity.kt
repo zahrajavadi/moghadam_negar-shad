@@ -192,6 +192,18 @@ class MainActivity : Activity() {
     return [];
   }
   function toAsciiDigits(s){return String(s||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
+  function jalaliToGregorian(jy,jm,jd){
+    jy+=1595;
+    let days=-355668+365*jy+Math.floor(jy/33)*8+Math.floor((jy%33+3)/4)+jd+(jm<7?(jm-1)*31:(jm-7)*30+186);
+    let gy=400*Math.floor(days/146097);days%=146097;
+    if(days>36524){gy+=100*Math.floor(--days/36524);days%=36524;if(days>=365)days++;}
+    gy+=4*Math.floor(days/1461);days%=1461;
+    if(days>365){gy+=Math.floor((days-1)/365);days=(days-1)%365;}
+    let gd=days+1;const leap=(gy%4===0&&gy%100!==0)||gy%400===0;
+    const ml=[0,31,leap?29:28,31,30,31,30,31,31,30,31,30,31];let gm=1;
+    while(gm<=12&&gd>ml[gm]){gd-=ml[gm];gm++;}
+    return {gy,gm,gd};
+  }
   function findActiveMessageRoot(){
     const selectors=['rb-chat-messages','#chat-content','#chat-messages','[class*="chat-history"]','[class*="messages-list"]','[class*="message-list"]','[class*="chat-messages"]','[class*="chat-content"]','[class*="bubbles"]','[class*="conversation"]'];
     const candidates=[];
@@ -214,13 +226,19 @@ class MainActivity : Activity() {
       const raw=[el.getAttribute('datetime'),el.getAttribute('data-timestamp'),el.getAttribute('title'),el.getAttribute('aria-label'),el.innerText,el.textContent].filter(Boolean).join(' ').trim();
       if(!raw||raw.length>180)return;
       let date=null;const stamp=el.getAttribute('data-timestamp');
-      if(stamp&&/^\\d{9,13}$/.test(stamp)){let n=Number(stamp);date=new Date(n<1e12?n*1000:n);}
+      if(stamp&&/^\d{9,13}$/.test(stamp)){let n=Number(stamp);date=new Date(n<1e12?n*1000:n);}
       if(!date||isNaN(date.getTime())){const dt=el.getAttribute('datetime');if(dt){const d=new Date(dt);if(!isNaN(d.getTime()))date=d;}}
       if(!date||isNaN(date.getTime())){
         const norm=toAsciiDigits(raw);
-        const iso=norm.match(/(20\\d{2})[-/.](\\d{1,2})[-/.](\\d{1,2})[ T،,]+(\\d{1,2}):(\\d{2})/);
-        if(iso)date=new Date(+iso[1],+iso[2]-1,+iso[3],+iso[4],+iso[5]);
-        else {const hm=norm.match(/(?:^|\\s)([01]?\\d|2[0-3]):([0-5]\\d)(?:\\s|$)/);if(hm){date=new Date(now.getFullYear(),now.getMonth(),now.getDate(),+hm[1],+hm[2]);}}
+        const j=norm.match(/(13\d{2}|14\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
+        const time=norm.match(/(?:^|\s)([01]?\d|2[0-3]):([0-5]\d)(?:[:،.]([0-5]\d))?/);
+        if(j){
+          const g=jalaliToGregorian(+j[1],+j[2],+j[3]);
+          date=new Date(g.gy,g.gm-1,g.gd,time?+time[1]:0,time?+time[2]:0,time&&time[3]?+time[3]:0);
+        } else {
+          const iso=norm.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})[ T،,]+(\d{1,2}):(\d{2})/);
+          if(iso)date=new Date(+iso[1],+iso[2]-1,+iso[3],+iso[4],+iso[5]);
+        }
       }
       if(date&&!isNaN(date.getTime()))found.push({date,raw});
     }));
