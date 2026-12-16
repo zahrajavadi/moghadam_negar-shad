@@ -193,7 +193,7 @@ class MainActivity : Activity() {
   }
   function toAsciiDigits(s){return String(s||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
   function collectGroupActivity(){
-    const group=currentGroupName(), found=[], seen=new Set();
+    const identity=currentGroupIdentity(), group=identity.name, found=[], seen=new Set();
     const selectors=['[data-timestamp]','time[datetime]','time[title]','[class*="message"] time','[class*="message-time"]','[class*="message_date"]','[class*="message-date"]','[class*="bubble"] [title]','[class*="message"] [title]'];
     selectors.forEach(sel=>document.querySelectorAll(sel).forEach(el=>{
       if(!visible(el)||seen.has(el))return;seen.add(el);
@@ -211,13 +211,13 @@ class MainActivity : Activity() {
       if(date&&!isNaN(date.getTime()))found.push({date,raw});
     }));
     found.sort((a,b)=>b.date-a.date);const latest=found[0],now=new Date();
-    if(!latest)return {group,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0};
+    if(!latest)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0};
     const d=latest.date,sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
-    return {group,status:sameDay?'فعال امروز':'غیرفعال امروز',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length};
+    return {group,key:identity.key,status:sameDay?'فعال امروز':'غیرفعال امروز',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length};
   }
   function collectMembers(){
     const rows=findMemberRows();
-    const group=currentGroupName();
+    const identity=currentGroupIdentity(), group=identity.name;
     const members=rows.map((row,index)=>{
       const nameEl=row.querySelector('.peer-title,[class*="peer-title"]');
       const lastEl=row.querySelector('.user-last-message,[class*="user-last-message"]');
@@ -229,14 +229,15 @@ class MainActivity : Activity() {
     const checkedAt=new Date().toISOString();
     if(rows.length){
       const db=readDB(); if(!Array.isArray(db.groups))db.groups=[];
-      let item=db.groups.find(x=>x.name===group);
-      if(!item){item={name:group,members:[]};db.groups.push(item)}
+      let item=findGroupRecord(db,identity);
+      if(!item){item={name:group,key:identity.key,members:[]};db.groups.push(item)}
+      item.key=identity.key;
       item.members=members;item.checkedAt=checkedAt;
       item.onlineCount=members.filter(x=>x.status==='آنلاین').length;
       item.offlineCount=members.filter(x=>x.status==='آفلاین').length;
       writeDB(db);
     }
-    return {group,members,checkedAt};
+    return {group,key:identity.key,members,checkedAt};
   }
   function ensurePanel(){
     if(!document.body)return;
@@ -265,7 +266,8 @@ class MainActivity : Activity() {
     const data=collectMembers();
     const activity=collectGroupActivity();
     const db=readDB();if(!Array.isArray(db.groups))db.groups=[];
-    let saved=db.groups.find(x=>x.name===data.group);if(!saved){saved={name:data.group,members:[]};db.groups.push(saved)}
+    let saved=findGroupRecord(db,{name:data.group,key:data.key});if(!saved){saved={name:data.group,key:data.key,members:[]};db.groups.push(saved)}
+    saved.key=data.key;
     saved.activity=activity;saved.lastMessageAt=activity.lastMessageAt;saved.activityStatus=activity.status;saved.activityCheckedAt=activity.checkedAt;
     if(data.members.length){saved.members=data.members;saved.checkedAt=data.checkedAt;saved.onlineCount=data.members.filter(x=>x.status==='آنلاین').length;saved.offlineCount=data.members.length-saved.onlineCount;}
     writeDB(db);
