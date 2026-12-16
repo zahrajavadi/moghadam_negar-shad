@@ -151,10 +151,37 @@ class MainActivity : Activity() {
   function readDB(){try{return JSON.parse(localStorage.getItem(DB_KEY)||'{"groups":[]}')}catch(e){return {groups:[]}}}
   function writeDB(db){try{localStorage.setItem(DB_KEY,JSON.stringify(db));return true}catch(e){return false}}
   function visible(el){return !!(el&&el.getClientRects().length)}
-  function currentGroupName(){
-    const selectors=['header .peer-title','header [class*="peer-title"]','[class*="chat-info"] .peer-title','[class*="chat-info"] [class*="title"]','header [role="heading"]'];
-    for(const s of selectors){const e=document.querySelector(s);if(e&&e.innerText.trim())return e.innerText.trim().slice(0,120)}
-    return document.title||'گروه بدون نام';
+  function currentGroupIdentity(){
+    const selectors=['rb-chat-header .peer-title','[class*="chat-header"] .peer-title','header .peer-title','header [class*="peer-title"]','[class*="chat-info"] .peer-title','[class*="chat-info"] [class*="title"]','header [role="heading"]','[class*="chat-header"] [class*="title"]'];
+    let name='';
+    for(const s of selectors){
+      const els=[...document.querySelectorAll(s)];
+      const el=els.find(x=>visible(x)&&(x.innerText||x.textContent||'').trim());
+      if(el){name=(el.innerText||el.textContent||'').trim().replace(/\\s+/g,' ').slice(0,120);if(name)break;}
+    }
+    const header=document.querySelector('rb-chat-header,[class*="chat-header"],header');
+    let identity='';
+    if(header){
+      const node=header.closest('[data-peer-id],[data-id],[data-chat-id]')||header;
+      identity=node.getAttribute('data-peer-id')||node.getAttribute('data-chat-id')||node.getAttribute('data-id')||'';
+      if(!identity){
+        const link=[...header.querySelectorAll('a[href]')].find(x=>visible(x));
+        if(link)identity=link.getAttribute('href')||'';
+      }
+    }
+    if(!identity){
+      const u=new URL(location.href);
+      identity=u.searchParams.get('peer')||u.searchParams.get('peer_id')||u.searchParams.get('chat_id')||u.hash||u.pathname;
+    }
+    identity=String(identity||'').trim();
+    const key='shad:'+identity;
+    if(!name)name=identity&&identity!=='/'?'گروه '+identity.slice(-32):'نام گروه تشخیص داده نشد';
+    return {name,key};
+  }
+  function currentGroupName(){return currentGroupIdentity().name;}
+  function findGroupRecord(db,identity){
+    if(!Array.isArray(db.groups))db.groups=[];
+    return db.groups.find(x=>x.key===identity.key)||db.groups.find(x=>!x.key&&x.name===identity.name);
   }
   function findMemberRows(){
     const roots=[...document.querySelectorAll('rb-chat-members,#rb-chat-members,[class*="chat-members"]')];
