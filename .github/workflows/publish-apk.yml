@@ -3,8 +3,6 @@ name: Publish MoghadamNegar APK
 on:
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/publish-apk.yml"
   workflow_dispatch:
 
 permissions:
