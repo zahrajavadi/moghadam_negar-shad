@@ -1,0 +1,1 @@
+Trigger public APK release workflow.
