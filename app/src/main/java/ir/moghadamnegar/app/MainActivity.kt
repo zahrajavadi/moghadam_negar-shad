@@ -281,7 +281,7 @@ class MainActivity : Activity() {
     found.sort((a,b)=>b.date-a.date);
     const latest=found[0];
     const scores={educationalText:Math.min(30,indicators.educationalText*3),questions:Math.min(20,indicators.questions*4),homework:Math.min(20,indicators.homework*4),media:Math.min(15,indicators.media*3),continuity:Math.min(15,indicators.activeDays*3)};
-    const educationalIndex=Object.values(scores).reduce((a,b)=>a+b,0);
+    const educationalIndex=visibleBubbles?Object.values(scores).reduce((a,b)=>a+b,0):null;
     const indexConfidence=visibleBubbles>=5?'قابل محاسبه از پیام‌های قابل مشاهده':'داده کم؛ امتیاز موقت';
     if(!latest)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:found.length,visibleBubbles,parsedDateGroups,indicators,scores,educationalIndex,indexConfidence,reason:'تاریخ گروه پیام یا ساعت پیام قابل‌خواندن نبود'};
     const d=latest.date,sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
@@ -384,7 +384,7 @@ class MainActivity : Activity() {
     saved.activity=activity;saved.lastMessageAt=activity.lastMessageAt;saved.activityStatus=activity.status;saved.activityCheckedAt=activity.checkedAt;
     if(!Array.isArray(saved.activityHistory))saved.activityHistory=[];
     const dayKey=new Date().toLocaleDateString('fa-IR');
-    const dailyRecord={dayKey:dayKey,checkedAt:activity.checkedAt,score:activity.educationalIndex||0,indicators:activity.indicators||{},confidence:activity.indexConfidence||'داده ناکافی'};
+    const dailyRecord={dayKey:dayKey,checkedAt:activity.checkedAt,score:activity.educationalIndex==null?null:activity.educationalIndex,indicators:activity.indicators||{},confidence:activity.indexConfidence||'داده ناکافی'};
     const oldDay=saved.activityHistory.findIndex(x=>x.dayKey===dayKey);
     if(oldDay>=0)saved.activityHistory[oldDay]=dailyRecord;else saved.activityHistory.push(dailyRecord);
     saved.activityHistory=saved.activityHistory.slice(-120);
@@ -392,7 +392,7 @@ class MainActivity : Activity() {
     writeDB(db);
     const online=data.members.filter(x=>x.status==='آنلاین').length,offline=data.members.length-online;
     const last=activity.lastMessageAt?new Date(activity.lastMessageAt).toLocaleString('fa-IR'):(activity.lastMessageRaw||'قابل تشخیص نیست');
-    if(result)result.innerHTML='<div style="padding:10px;background:#e8f5ee;border-radius:10px;margin-bottom:8px"><div>شاخص فعالیت آموزشی</div><b style="font-size:28px;color:#087b55">'+(activity.educationalIndex||0)+'/100</b><div style="font-size:11px">'+escapeHtml(activity.indexConfidence||'اطلاعات محدود')+'</div></div><p>نشانه آموزشی متنی: '+((activity.indicators||{}).educationalText||0)+'</p><p>پرسش‌ها: '+((activity.indicators||{}).questions||0)+' | نشانه تکلیف: '+((activity.indicators||{}).homework||0)+'</p><p>رسانه‌ها: '+((activity.indicators||{}).media||0)+' | روزهای فعالِ بارگذاری‌شده: '+((activity.indicators||{}).activeDays||0)+'</p><p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>وضعیت فعالیت: <b>'+activity.status+'</b></p><p>آخرین پیام: <b>'+escapeHtml(last)+'</b></p><p>نشانه‌های زمانی: '+activity.messageEvidence+'</p><hr><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>زمان بررسی: '+new Date(activity.checkedAt).toLocaleString('fa-IR')+'</p><p style="font-size:11px;color:#8a5a00">امتیاز تخمینی است؛ از پیام‌های بارگذاری‌شده و کلیدواژه‌ها/رسانه‌ها محاسبه می‌شود، نه تشخیص قطعی کیفیت تدریس یا هویت فرستنده.</p>';
+    if(result)result.innerHTML='<div style="padding:10px;background:#e8f5ee;border-radius:10px;margin-bottom:8px"><div>شاخص فعالیت آموزشی</div><b style="font-size:28px;color:#087b55">'+(activity.educationalIndex==null?'نامشخص':activity.educationalIndex)+'/100</b><div style="font-size:11px">'+escapeHtml(activity.indexConfidence||'اطلاعات محدود')+'</div></div><p>نشانه آموزشی متنی: '+((activity.indicators||{}).educationalText||0)+'</p><p>پرسش‌ها: '+((activity.indicators||{}).questions||0)+' | نشانه تکلیف: '+((activity.indicators||{}).homework||0)+'</p><p>رسانه‌ها: '+((activity.indicators||{}).media||0)+' | روزهای فعالِ بارگذاری‌شده: '+((activity.indicators||{}).activeDays||0)+'</p><p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>وضعیت فعالیت: <b>'+activity.status+'</b></p><p>آخرین پیام: <b>'+escapeHtml(last)+'</b></p><p>نشانه‌های زمانی: '+activity.messageEvidence+'</p><hr><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>زمان بررسی: '+new Date(activity.checkedAt).toLocaleString('fa-IR')+'</p><p style="font-size:11px;color:#8a5a00">امتیاز تخمینی است؛ از پیام‌های بارگذاری‌شده و کلیدواژه‌ها/رسانه‌ها محاسبه می‌شود، نه تشخیص قطعی کیفیت تدریس یا هویت فرستنده.</p>';
     if(window.MoghadamBridge)MoghadamBridge.showStatus('بررسی گروه '+data.group+': '+activity.status);
   }
 
@@ -403,7 +403,7 @@ class MainActivity : Activity() {
     const rows=groups.map(g=>{
       const h=Array.isArray(g.activityHistory)?g.activityHistory:[];
       const now=Date.now(),week=h.filter(x=>now-new Date(x.checkedAt).getTime()<=7*86400000),month=h.filter(x=>now-new Date(x.checkedAt).getTime()<=30*86400000);
-      const avg=a=>a.length?Math.round(a.reduce((n,x)=>n+(Number(x.score)||0),0)/a.length):null;
+      const avg=a=>{const valid=a.filter(x=>x.score!=null);return valid.length?Math.round(valid.reduce((n,x)=>n+Number(x.score),0)/valid.length):null;};
       return {name:g.name,score:g.activity?.educationalIndex,week:avg(week),month:avg(month),days:h.length,status:g.activity?.status||'بررسی‌نشده'};
     });
     result.innerHTML='<h3 style="color:#00694b">شاخص فعالیت آموزشی گروه‌ها</h3><p style="font-size:11px;color:#8a5a00">میانگین هفتگی/ماهانه فقط از روزهایی محاسبه می‌شود که واقعاً بررسی و ذخیره شده‌اند؛ روزهای بررسی‌نشده امتیاز صفر نمی‌گیرند.</p>'+
