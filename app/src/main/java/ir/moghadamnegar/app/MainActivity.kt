@@ -39,7 +39,7 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         val header = TextView(this).apply {
-            text = "مقدم‌نگار ۱٫۱"
+            text = "مقدم‌نگار ۱٫۲"
             textSize = 22f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(0, 105, 75))
@@ -142,7 +142,7 @@ class MainActivity : Activity() {
     private fun injectMoghadamNegar() {
         val script = """
 (function(){
-  if(window.__moghadamNegar10Installed) {
+  if(window.__moghadamNegar12Installed) {
     if(window.__moghadamNegarEnsure) window.__moghadamNegarEnsure();
     return;
   }
@@ -252,15 +252,24 @@ class MainActivity : Activity() {
     if(!root)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:0,reason:'بخش پیام‌های شاد پیدا نشد'};
     const dateGroups=[...root.querySelectorAll('.bubbles-date-group')];
     const found=[];let parsedDateGroups=0,visibleBubbles=0;
+    const indicators={educationalText:0,questions:0,homework:0,media:0,activeDays:0,totalMessages:0};
     dateGroups.forEach(dg=>{
       const dateNode=dg.querySelector('.bubble.service.is-date .bubble-content,.bubble.service.is-date');
       const dateLabel=(dateNode?.innerText||dateNode?.textContent||'').trim();
       const baseDate=parseShadDateLabel(dateLabel,now);
       if(baseDate)parsedDateGroups++;
       const bubbles=[...dg.querySelectorAll('.bubble:not(.service)')];
+      if(bubbles.some(visible))indicators.activeDays++;
       bubbles.forEach(bubble=>{
         if(!visible(bubble))return;
-        visibleBubbles++;
+        visibleBubbles++; indicators.totalMessages++;
+        const rawText=String(bubble.innerText||bubble.textContent||'').replace(/\\s+/g,' ').trim();
+        const hasMedia=!!bubble.querySelector('img,video,audio,[class*="document"],[class*="photo"],[class*="video"]');
+        const eduCue=/(آموزش|درس|تمرین|تکلیف|سؤال|سوال|پاسخ|جزوه|کتاب|صفحه|نقشه|رسم|محاسبه|امتحان|پروژه|کاربرگ|فصل|حل کنید|یادگیری|آزمون)/i.test(rawText);
+        if(eduCue)indicators.educationalText++;
+        if(/[؟?]/.test(rawText)||/(چه کسی|چرا|چگونه|توضیح دهید|تعریف کنید|حل کنید)/.test(rawText))indicators.questions++;
+        if(/تکلیف|تمرین|برای جلسه|تا جلسه|ارسال کنید|حل کنید|کار در منزل|فعالیت منزل/.test(rawText))indicators.homework++;
+        if(hasMedia)indicators.media++;
         const timeNode=bubble.querySelector('.time');
         const timeRaw=(timeNode?.innerText||timeNode?.textContent||'').trim();
         const t=parseShadTime(timeRaw);
@@ -271,9 +280,12 @@ class MainActivity : Activity() {
     });
     found.sort((a,b)=>b.date-a.date);
     const latest=found[0];
-    if(!latest)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:found.length,visibleBubbles,parsedDateGroups,reason:'تاریخ گروه پیام یا ساعت پیام قابل‌خواندن نبود'};
+    const scores={educationalText:Math.min(30,indicators.educationalText*3),questions:Math.min(20,indicators.questions*4),homework:Math.min(20,indicators.homework*4),media:Math.min(15,indicators.media*3),continuity:Math.min(15,indicators.activeDays*3)};
+    const educationalIndex=Object.values(scores).reduce((a,b)=>a+b,0);
+    const indexConfidence=visibleBubbles>=5?'قابل محاسبه از پیام‌های قابل مشاهده':'داده کم؛ امتیاز موقت';
+    if(!latest)return {group,key:identity.key,status:'بررسی‌نشده',lastMessageAt:'',lastMessageRaw:'',checkedAt:now.toISOString(),messageEvidence:found.length,visibleBubbles,parsedDateGroups,indicators,scores,educationalIndex,indexConfidence,reason:'تاریخ گروه پیام یا ساعت پیام قابل‌خواندن نبود'};
     const d=latest.date,sameDay=d.getFullYear()===now.getFullYear()&&d.getMonth()===now.getMonth()&&d.getDate()===now.getDate();
-    return {group,key:identity.key,status:sameDay?'فعال امروز':'بدون پیام امروز در پیام‌های بارگذاری‌شده',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length,visibleBubbles,parsedDateGroups,reason:'زمان‌ها از .bubbles-date-group و .bubble .time خوانده شدند'};
+    return {group,key:identity.key,status:sameDay?'فعال امروز':'بدون پیام امروز در پیام‌های بارگذاری‌شده',lastMessageAt:d.toISOString(),lastMessageRaw:latest.raw,checkedAt:now.toISOString(),messageEvidence:found.length,visibleBubbles,parsedDateGroups,indicators,scores,educationalIndex,indexConfidence,reason:'شاخص بر اساس نشانه‌های متنی/رسانه‌ای و روزهای دارای پیام در محتوای بارگذاری‌شده محاسبه شد'};
   }
   function exportDiagnostics(){
     const visibleEls=[...document.querySelectorAll('body *')].filter(visible);
@@ -304,7 +316,7 @@ class MainActivity : Activity() {
       timeLike:el.querySelectorAll('time,[datetime],[data-timestamp],[class*="time"],[class*="date"]').length
     }));
     const identity=currentGroupIdentity();
-    const report={version:'1.1-diagnostic',url:location.origin+location.pathname,pageTitle:document.title,
+    const report={version:'1.2-educational-index',url:location.origin+location.pathname,pageTitle:document.title,
       group:identity.name,groupKey:identity.key,visibleElementCount:visibleEls.length,
       relevantClassCounts:classCounts,dateSamples,containers,scanResult:collectGroupActivity()};
     const payload=JSON.stringify(report,null,2);
@@ -345,7 +357,7 @@ class MainActivity : Activity() {
     b.style.cssText='position:fixed;top:12px;left:12px;z-index:2147483647;width:48px;height:48px;border:2px solid #d8fff0;border-radius:15px;background:#007b55;color:white;font:bold 24px Tahoma;box-shadow:0 3px 12px #555';
     const p=document.createElement('div');p.id='mn10-panel';
     p.style.cssText='display:none;position:fixed;top:68px;left:8px;z-index:2147483647;width:min(330px,90vw);max-height:76vh;overflow:auto;background:#fff;color:#173b30;border:1px solid #9bcdb8;border-radius:14px;padding:13px;direction:rtl;font:13px Tahoma;box-shadow:0 4px 18px #555';
-    p.innerHTML='<b style="font-size:18px;color:#00694b">مقدم‌نگار ۱٫۱</b><hr><div id="mn10-result">برای استخراج اعضا، وارد یک گروه شو و پنل اعضا را باز کن.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px"><button id="mn10-scan" type="button" style="padding:10px;border:0;border-radius:8px;background:#087b55;color:white">استخراج اعضا</button><button id="mn10-xlsx" type="button" style="padding:10px;border:0;border-radius:8px;background:#155b8a;color:white">خروجی Excel</button><button id="mn10-json" type="button" style="padding:10px;border:0;border-radius:8px;background:#52616b;color:white">پشتیبان JSON</button><button id="mn10-refresh" type="button" style="padding:10px;border:0;border-radius:8px;background:#e8f1ed;color:#173b30">به‌روزرسانی</button><button id="mn10-debug" type="button" style="grid-column:1/3;padding:10px;border:0;border-radius:8px;background:#7b4ca0;color:white">گزارش فنی پیام‌های شاد</button></div><p style="font-size:11px;color:#8a5a00;background:#fff7e6;padding:8px;border-radius:8px;line-height:1.8">این نسخه اطلاعات اعضای قابل مشاهده در پنل اعضای گروه را استخراج می‌کند. وضعیت آنلاین/آفلاین اعضا، شاخص فعالیت آموزشی گروه نیست.</p>';
+    p.innerHTML='<b style="font-size:18px;color:#00694b">مقدم‌نگار ۱٫۱</b><hr><div id="mn10-result">برای استخراج اعضا، وارد یک گروه شو و پنل اعضا را باز کن.</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px"><button id="mn10-scan" type="button" style="padding:10px;border:0;border-radius:8px;background:#087b55;color:white">استخراج اعضا</button><button id="mn10-xlsx" type="button" style="padding:10px;border:0;border-radius:8px;background:#155b8a;color:white">خروجی Excel</button><button id="mn10-json" type="button" style="padding:10px;border:0;border-radius:8px;background:#52616b;color:white">پشتیبان JSON</button><button id="mn10-refresh" type="button" style="padding:10px;border:0;border-radius:8px;background:#e8f1ed;color:#173b30">به‌روزرسانی</button><button id="mn10-edu" type="button" style="grid-column:1/3;padding:10px;border:0;border-radius:8px;background:#00694b;color:white">شاخص فعالیت آموزشی</button><button id="mn10-debug" type="button" style="grid-column:1/3;padding:10px;border:0;border-radius:8px;background:#7b4ca0;color:white">گزارش فنی پیام‌های شاد</button></div><p style="font-size:11px;color:#8a5a00;background:#fff7e6;padding:8px;border-radius:8px;line-height:1.8">این نسخه اطلاعات اعضای قابل مشاهده در پنل اعضای گروه را استخراج می‌کند. وضعیت آنلاین/آفلاین اعضا، شاخص فعالیت آموزشی گروه نیست.</p>';
     document.body.appendChild(b);document.body.appendChild(p);
     b.addEventListener('click',()=>{p.style.display=p.style.display==='none'?'block':'none';renderSaved()});
     p.querySelector('#mn10-scan').addEventListener('click',scanNow);
@@ -353,6 +365,7 @@ class MainActivity : Activity() {
     p.querySelector('#mn10-xlsx').addEventListener('click',exportXlsx);
     p.querySelector('#mn10-json').addEventListener('click',exportJson);
     p.querySelector('#mn10-debug').addEventListener('click',exportDiagnostics);
+    p.querySelector('#mn10-edu').addEventListener('click',renderEducationalDashboard);
   }
   function renderSaved(){
     const p=document.getElementById('mn10-panel');if(!p)return;
@@ -369,12 +382,32 @@ class MainActivity : Activity() {
     let saved=findGroupRecord(db,{name:data.group,key:data.key});if(!saved){saved={name:data.group,key:data.key,members:[]};db.groups.push(saved)}
     saved.key=data.key;
     saved.activity=activity;saved.lastMessageAt=activity.lastMessageAt;saved.activityStatus=activity.status;saved.activityCheckedAt=activity.checkedAt;
+    if(!Array.isArray(saved.activityHistory))saved.activityHistory=[];
+    const dayKey=new Date().toLocaleDateString('fa-IR');
+    const dailyRecord={dayKey:dayKey,checkedAt:activity.checkedAt,score:activity.educationalIndex||0,indicators:activity.indicators||{},confidence:activity.indexConfidence||'داده ناکافی'};
+    const oldDay=saved.activityHistory.findIndex(x=>x.dayKey===dayKey);
+    if(oldDay>=0)saved.activityHistory[oldDay]=dailyRecord;else saved.activityHistory.push(dailyRecord);
+    saved.activityHistory=saved.activityHistory.slice(-120);
     if(data.members.length){saved.members=data.members;saved.checkedAt=data.checkedAt;saved.onlineCount=data.members.filter(x=>x.status==='آنلاین').length;saved.offlineCount=data.members.length-saved.onlineCount;}
     writeDB(db);
     const online=data.members.filter(x=>x.status==='آنلاین').length,offline=data.members.length-online;
     const last=activity.lastMessageAt?new Date(activity.lastMessageAt).toLocaleString('fa-IR'):(activity.lastMessageRaw||'قابل تشخیص نیست');
-    if(result)result.innerHTML='<p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>وضعیت فعالیت: <b>'+activity.status+'</b></p><p>آخرین پیام: <b>'+escapeHtml(last)+'</b></p><p>نشانه‌های زمانی: '+activity.messageEvidence+'</p><hr><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>زمان بررسی: '+new Date(activity.checkedAt).toLocaleString('fa-IR')+'</p><p style="font-size:11px;color:#8a5a00">اگر زمان پیام در صفحه قابل خواندن نباشد، وضعیت «بررسی‌نشده» می‌ماند.</p>';
+    if(result)result.innerHTML='<div style="padding:10px;background:#e8f5ee;border-radius:10px;margin-bottom:8px"><div>شاخص فعالیت آموزشی</div><b style="font-size:28px;color:#087b55">'+(activity.educationalIndex||0)+'/100</b><div style="font-size:11px">'+escapeHtml(activity.indexConfidence||'اطلاعات محدود')+'</div></div><p>نشانه آموزشی متنی: '+((activity.indicators||{}).educationalText||0)+'</p><p>پرسش‌ها: '+((activity.indicators||{}).questions||0)+' | نشانه تکلیف: '+((activity.indicators||{}).homework||0)+'</p><p>رسانه‌ها: '+((activity.indicators||{}).media||0)+' | روزهای فعالِ بارگذاری‌شده: '+((activity.indicators||{}).activeDays||0)+'</p><p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>وضعیت فعالیت: <b>'+activity.status+'</b></p><p>آخرین پیام: <b>'+escapeHtml(last)+'</b></p><p>نشانه‌های زمانی: '+activity.messageEvidence+'</p><hr><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>زمان بررسی: '+new Date(activity.checkedAt).toLocaleString('fa-IR')+'</p><p style="font-size:11px;color:#8a5a00">امتیاز تخمینی است؛ از پیام‌های بارگذاری‌شده و کلیدواژه‌ها/رسانه‌ها محاسبه می‌شود، نه تشخیص قطعی کیفیت تدریس یا هویت فرستنده.</p>';'<p>گروه: <b>'+escapeHtml(data.group)+'</b></p><p>وضعیت فعالیت: <b>'+activity.status+'</b></p><p>آخرین پیام: <b>'+escapeHtml(last)+'</b></p><p>نشانه‌های زمانی: '+activity.messageEvidence+'</p><hr><p>اعضای استخراج‌شده: <b>'+data.members.length+'</b></p><p>آنلاین: <b style="color:#087b55">'+online+'</b> | آفلاین: <b>'+offline+'</b></p><p>زمان بررسی: '+new Date(activity.checkedAt).toLocaleString('fa-IR')+'</p><p style="font-size:11px;color:#8a5a00">اگر زمان پیام در صفحه قابل خواندن نباشد، وضعیت «بررسی‌نشده» می‌ماند.</p>';
     if(window.MoghadamBridge)MoghadamBridge.showStatus('بررسی گروه '+data.group+': '+activity.status);
+  }
+
+  function renderEducationalDashboard(){
+    const db=readDB(),groups=Array.isArray(db.groups)?db.groups:[];
+    const result=document.getElementById('mn10-panel')?.querySelector('#mn10-result');
+    if(!result)return;
+    const rows=groups.map(g=>{
+      const h=Array.isArray(g.activityHistory)?g.activityHistory:[];
+      const now=Date.now(),week=h.filter(x=>now-new Date(x.checkedAt).getTime()<=7*86400000),month=h.filter(x=>now-new Date(x.checkedAt).getTime()<=30*86400000);
+      const avg=a=>a.length?Math.round(a.reduce((n,x)=>n+(Number(x.score)||0),0)/a.length):null;
+      return {name:g.name,score:g.activity?.educationalIndex,week:avg(week),month:avg(month),days:h.length,status:g.activity?.status||'بررسی‌نشده'};
+    });
+    result.innerHTML='<h3 style="color:#00694b">شاخص فعالیت آموزشی گروه‌ها</h3><p style="font-size:11px;color:#8a5a00">میانگین هفتگی/ماهانه فقط از روزهایی محاسبه می‌شود که واقعاً بررسی و ذخیره شده‌اند؛ روزهای بررسی‌نشده امتیاز صفر نمی‌گیرند.</p>'+
+      (rows.length?rows.map(x=>'<div style="border:1px solid #d5e5dc;border-radius:9px;padding:9px;margin:7px 0"><b>'+escapeHtml(x.name)+'</b><p>امروز: <b>'+(x.score==null?'نامشخص':x.score+'/100')+'</b> | هفتگی: '+(x.week==null?'داده ندارد':x.week+'/100')+' | ماهانه: '+(x.month==null?'داده ندارد':x.month+'/100')+'</p><small>'+x.days+' روز ثبت‌شده | '+escapeHtml(x.status)+'</small></div>').join(''):'<p>هنوز گزارشی ثبت نشده است. ابتدا در هر گروه «به‌روزرسانی/استخراج» را اجرا کن.</p>');
   }
   function loadXlsx(){
     return new Promise((resolve,reject)=>{
@@ -398,11 +431,11 @@ class MainActivity : Activity() {
   function exportXlsx(){
     const db=readDB(),groups=Array.isArray(db.groups)?db.groups:[];
     if(!groups.length){alert('هنوز گروهی ثبت نشده است. ابتدا اعضای یک گروه را استخراج کن.');return}
-    const summary=[['نام گروه','وضعیت فعالیت امروز','تاریخ و ساعت آخرین پیام','تعداد اعضا','آنلاین','آفلاین','زمان بررسی فعالیت']];
+    const summary=[['نام گروه','شاخص فعالیت آموزشی از ۱۰۰','وضعیت فعالیت امروز','تاریخ و ساعت آخرین پیام','تعداد اعضا','آنلاین','آفلاین','تعداد روزهای ثبت‌شده']];
     const detail=[['نام گروه','ردیف','نام عضو','وضعیت','آخرین وضعیت قابل مشاهده']];
     groups.forEach(g=>{
       const m=g.members||[];
-      const a=g.activity||{};summary.push([g.name,a.status||g.activityStatus||'بررسی‌نشده',a.lastMessageAt?new Date(a.lastMessageAt).toLocaleString('fa-IR'):(g.lastMessageAt||'ثبت نشده'),m.length,g.onlineCount||0,g.offlineCount||0,a.checkedAt||g.activityCheckedAt||'']);
+      const a=g.activity||{};summary.push([g.name,a.educationalIndex??'نامشخص',a.status||g.activityStatus||'بررسی‌نشده',a.lastMessageAt?new Date(a.lastMessageAt).toLocaleString('fa-IR'):(g.lastMessageAt||'ثبت نشده'),m.length,g.onlineCount||0,g.offlineCount||0,(g.activityHistory||[]).length]);
       m.forEach((x,i)=>detail.push([g.name,i+1,x.name,x.status,x.lastSeen||'']));
     });
     const xml='<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">'+worksheet('خلاصه گروه‌ها',summary)+worksheet('اعضای گروه‌ها',detail)+'</Workbook>';
