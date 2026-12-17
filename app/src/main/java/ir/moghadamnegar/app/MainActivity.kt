@@ -142,11 +142,11 @@ class MainActivity : Activity() {
     private fun injectMoghadamNegar() {
         val script = """
 (function(){
-  if(window.__moghadamNegar12Installed) {
+  if(window.__moghadamNegar13Installed) {
     if(window.__moghadamNegarEnsure) window.__moghadamNegarEnsure();
     return;
   }
-  window.__moghadamNegar10Installed=true;
+  window.__moghadamNegar13Installed=true;
   const DB_KEY='MoghadamNegar_DB_v1';
   function readDB(){try{return JSON.parse(localStorage.getItem(DB_KEY)||'{"groups":[]}')}catch(e){return {groups:[]}}}
   function writeDB(db){try{localStorage.setItem(DB_KEY,JSON.stringify(db));return true}catch(e){return false}}
@@ -316,9 +316,31 @@ class MainActivity : Activity() {
       timeLike:el.querySelectorAll('time,[datetime],[data-timestamp],[class*="time"],[class*="date"]').length
     }));
     const identity=currentGroupIdentity();
-    const report={version:'1.2-educational-index',url:location.origin+location.pathname,pageTitle:document.title,
+    const sidebarRoots=[...document.querySelectorAll('.chatlist,[class*="chatlist-container"],[class*="sidebar"]')].filter(visible);
+    const sidebarSamples=[];
+    const seenRows=new Set();
+    sidebarRoots.forEach(root=>{
+      [...root.querySelectorAll('li,a,[role="listitem"],[data-peer-id],[data-chat-id]')].filter(visible).forEach(el=>{
+        if(sidebarSamples.length>=80||seenRows.has(el))return;
+        const cls=String(el.className&&el.className.baseVal!==undefined?el.className.baseVal:el.className||'');
+        const title=el.querySelector('.peer-title,[class*="peer-title"]');
+        const label=(title?.innerText||title?.textContent||el.getAttribute('aria-label')||el.getAttribute('title')||'').trim().replace(/\\s+/g,' ').slice(0,100);
+        const href=el.matches('a[href]')?el.getAttribute('href'):el.querySelector('a[href]')?.getAttribute('href');
+        const peer=el.getAttribute('data-peer-id')||el.querySelector('[data-peer-id]')?.getAttribute('data-peer-id')||'';
+        const chat=el.getAttribute('data-chat-id')||el.querySelector('[data-chat-id]')?.getAttribute('data-chat-id')||'';
+        if(!label&&!href&&!peer&&!chat&&!/chatlist-chat|chat-item|peer/.test(cls))return;
+        seenRows.add(el);
+        const rootNode=el.closest('.chatlist,[class*="chatlist-container"],[class*="sidebar"]');
+        sidebarSamples.push({tag:el.tagName,cls:cls.slice(0,180),label,href,peerId:peer,chatId:chat,
+          dataId:el.getAttribute('data-id')||'',role:el.getAttribute('role')||'',
+          parentClass:String(rootNode?.className||'').slice(0,160),
+          rowClass:String(el.querySelector('[class*="last-message"],[class*="subtitle"],[class*="message"]')?.className||'').slice(0,100)});
+      });
+    });
+    const report={version:'1.3-sidebar-diagnostic',url:location.origin+location.pathname,pageTitle:document.title,
       group:identity.name,groupKey:identity.key,visibleElementCount:visibleEls.length,
-      relevantClassCounts:classCounts,dateSamples,containers,scanResult:collectGroupActivity()};
+      relevantClassCounts:classCounts,sidebarRootCount:sidebarRoots.length,sidebarSamples,
+      dateSamples,containers,scanResult:collectGroupActivity()};
     const payload=JSON.stringify(report,null,2);
     const b64=btoa(unescape(encodeURIComponent(payload)));
     const ok=window.MoghadamBridge&&MoghadamBridge.saveFile('MoghadamNegar-Diagnostics.json','application/json',b64);
