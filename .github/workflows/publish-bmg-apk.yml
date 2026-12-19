@@ -15,7 +15,7 @@ jobs:
     steps:
       - name: Download verified APK package
         run: |
-          curl -fL --retry 3 "https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-d4a0-8210-a71b-bd9ddb63379a/raw?se=2026-12-19T16%3A03%3A51Z&sp=r&sv=2026-06-06&sr=b&scid=893b0b9d-a8cc-51fe-bcb4-62bd4a1ed45d&skoid=9b41a688-1b44-4731-856e-b0efcf3660ed&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-19T04%3A44%3A54Z&ske=2026-12-20T04%3A44%3A54Z&sks=b&skv=2026-06-06&sig=CG4dTOZTuMJDw8lxzxbHxngMZMcYbnrlx9nSZz6PfSc%3D" -o app-debug.apk
+          curl -fL --retry 3 "https://sdmntprnortheu.oaiusercontent.com/files/00000000-298c-81f4-928f-3cf02553ff10/raw?se=2026-12-19T16%3A12%3A25Z&sp=r&sv=2026-06-06&sr=b&scid=a37a4d6b-56e0-559a-b978-cf339587bd44&skoid=9b41a688-1b44-4731-856e-b0efcf3660ed&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-19T00%3A15%3A31Z&ske=2026-12-20T00%3A15%3A31Z&sks=b&skv=2026-06-06&sig=ZG1nXFUr5qw6A2zN2UuPochilInl6lfovI7VzqfM6nY%3D" -o app-debug.apk
           test -s app-debug.apk
           file app-debug.apk
           sha256sum app-debug.apk
