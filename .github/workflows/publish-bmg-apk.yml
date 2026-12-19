@@ -13,17 +13,23 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
-      - name: Download verified APK package
+      - name: Download build artifact archive
         run: |
-          curl -fL --retry 3 "https://sdmntprnortheu.oaiusercontent.com/files/00000000-298c-81f4-928f-3cf02553ff10/raw?se=2026-12-19T16%3A12%3A25Z&sp=r&sv=2026-06-06&sr=b&scid=a37a4d6b-56e0-559a-b978-cf339587bd44&skoid=9b41a688-1b44-4731-856e-b0efcf3660ed&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-19T00%3A15%3A31Z&ske=2026-12-20T00%3A15%3A31Z&sks=b&skv=2026-06-06&sig=ZG1nXFUr5qw6A2zN2UuPochilInl6lfovI7VzqfM6nY%3D" -o app-debug.apk
-          test -s app-debug.apk
+          curl -fL --retry 3 'https://sdmntprnortheu.oaiusercontent.com/files/00000000-77a0-81f4-9ff5-4db527cf379a/raw?se=2026-12-19T16%3A15%3A56Z&sp=r&sv=2026-06-06&sr=b&scid=94122bb5-4f6e-5014-95f8-aaf305707a7f&skoid=9b41a688-1b44-4731-856e-b0efcf3660ed&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-19T06%3A18%3A46Z&ske=2026-12-20T06%3A18%3A46Z&sks=b&skv=2026-06-06&sig=RhJGOQfrHTge7dxRPnnl0lcfLf7tJZQhVtwwOj2eBYQ%3D' -o build-artifact.zip
+          unzip -t build-artifact.zip
+          mkdir extracted
+          unzip -o build-artifact.zip -d extracted
+          APK="$(find extracted -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          cp "$APK" app-debug.apk
           file app-debug.apk
+          test "$(od -An -tx1 -N2 app-debug.apk | tr -d ' \n')" = "504b" || test "$(od -An -tc -N4 app-debug.apk | tr -d ' \n')" = "PK\003\004"
           sha256sum app-debug.apk
       - name: Publish public release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create bmg-v1.1.0 app-debug.apk \
+          gh release create bmg-v1.1.1 app-debug.apk \
             --repo "${{ github.repository }}" \
-            --title "بیگلری مقدم هوشمند - نسخه ۱.۱.۰" \
-            --notes "نسخه جدید با اصلاح سازگاری نصب اندروید. فایل APK مستقل برای نصب روی گوشی."
+            --title "بیگلری مقدم هوشمند - نسخه ۱.۱.۱" \
+            --notes "فایل APK استخراج‌شده از خروجی ساخت اندروید؛ نسخه قبلی به‌اشتباه آرشیو بسته‌بندی شده بود."
